@@ -38,6 +38,11 @@ class QuillHelper {
     }
   }
 
+  /// Removes the placeholder character Quill uses for embeds such as images,
+  /// so previews, search and copied text stay readable.
+  static String stripEmbedPlaceholders(String text) =>
+      text.replaceAll(Embed.kObjectReplacementCharacter, '');
+
   /// Extracts plain text from a note description string.
   /// Useful for search index matching and list card previews.
   static String toPlainText(String? description) {
@@ -48,7 +53,7 @@ class QuillHelper {
       final decoded = jsonDecode(description);
       if (decoded is List && decoded.isNotEmpty) {
         final doc = Document.fromJson(decoded);
-        return doc.toPlainText().trim();
+        return stripEmbedPlaceholders(doc.toPlainText()).trim();
       }
     } catch (_) {
       // Return raw string if not JSON

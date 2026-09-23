@@ -60,8 +60,11 @@ class StorageService extends GetxService {
 
       if (outputFile == null) return null; // User canceled
 
+      // On some platforms the picker already wrote the bytes it was given.
       final file = File(outputFile);
-      await file.writeAsString(jsonString);
+      if (!await file.exists()) {
+        await file.writeAsString(jsonString);
+      }
 
       Get.snackbar(
         'Success',
@@ -95,42 +98,32 @@ class StorageService extends GetxService {
       final jsonString = await file.readAsString();
       final Map<String, dynamic> backup = jsonDecode(jsonString);
 
+      // Parse the whole backup before touching the boxes, so a damaged or
+      // unrelated file can never leave the app with half of its data.
+      final restoredTasks = _parseAll(backup['tasks'], TaskModel.fromJson);
+      final restoredNotes = _parseAll(backup['notes'], NoteModel.fromJson);
+      final restoredEvents =
+          _parseAll(backup['events'], CalendarEventModel.fromJson);
+      final restoredCategories =
+          _parseAll(backup['categories'], CategoryModel.fromJson);
+
       // Clear existing data
       await tasks.clear();
       await notes.clear();
       await events.clear();
       await categories.clear();
 
-      // Restore tasks
-      if (backup['tasks'] != null) {
-        for (var taskJson in backup['tasks']) {
-          final task = TaskModel.fromJson(taskJson);
-          await tasks.put(task.id, task);
-        }
+      for (final task in restoredTasks) {
+        await tasks.put(task.id, task);
       }
-
-      // Restore notes
-      if (backup['notes'] != null) {
-        for (var noteJson in backup['notes']) {
-          final note = NoteModel.fromJson(noteJson);
-          await notes.put(note.id, note);
-        }
+      for (final note in restoredNotes) {
+        await notes.put(note.id, note);
       }
-
-      // Restore events
-      if (backup['events'] != null) {
-        for (var eventJson in backup['events']) {
-          final event = CalendarEventModel.fromJson(eventJson);
-          await events.put(event.id, event);
-        }
+      for (final event in restoredEvents) {
+        await events.put(event.id, event);
       }
-
-      // Restore categories
-      if (backup['categories'] != null) {
-        for (var categoryJson in backup['categories']) {
-          final category = CategoryModel.fromJson(categoryJson);
-          await categories.put(category.id, category);
-        }
+      for (final category in restoredCategories) {
+        await categories.put(category.id, category);
       }
 
       Get.snackbar(
@@ -148,6 +141,19 @@ class StorageService extends GetxService {
       );
       return false;
     }
+  }
+
+  /// Builds every model in a backup section up front. Throws on the first
+  /// malformed entry, which keeps [restoreData] all-or-nothing.
+  List<T> _parseAll<T>(
+    dynamic section,
+    T Function(Map<String, dynamic>) fromJson,
+  ) {
+    if (section is! List) return <T>[];
+    return section
+        .whereType<Map>()
+        .map((item) => fromJson(Map<String, dynamic>.from(item)))
+        .toList();
   }
 
   // Category operations

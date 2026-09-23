@@ -9,6 +9,7 @@ import 'data/models/calendar_event_model.dart';
 import 'data/models/category_model.dart';
 import 'data/services/storage_service.dart';
 import 'data/services/notification_service.dart';
+import 'data/services/note_image_service.dart';
 import 'core/theme/app_theme.dart';
 import 'presentation/screens/home/home_screen.dart';
 
@@ -28,6 +29,9 @@ void main() async {
   final storageService = StorageService();
   await storageService.init();
   Get.put(storageService);
+
+  // Initialize Note Image Storage
+  await NoteImageService.init();
 
   // Initialize Notification Service
   final notificationService = NotificationService();
@@ -58,9 +62,7 @@ class MyApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      supportedLocales: const [
-        Locale('en', 'US'),
-      ],
+      supportedLocales: const [Locale('en', 'US')],
       builder: (context, child) {
         return GestureDetector(
           onTap: () {

@@ -7,7 +7,10 @@ import '../../controllers/category_controller.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/quill_helper.dart';
+import '../../../core/utils/quill_image_helper.dart';
 import '../../../data/models/note_model.dart';
+import '../../../data/services/note_image_service.dart';
+import '../../widgets/note_image_embed_builder.dart';
 
 class AddEditNoteScreen extends StatefulWidget {
   final NoteModel? note;
@@ -78,8 +81,17 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
     }
   }
 
+  Future<void> _insertImages() async {
+    final fileNames = await NoteImageService.pickImages();
+    for (final fileName in fileNames) {
+      QuillImageHelper.insertImage(quillController, fileName);
+    }
+  }
+
   void _copyDescription() {
-    final plainText = quillController.document.toPlainText().trim();
+    final plainText = QuillHelper.stripEmbedPlaceholders(
+      quillController.document.toPlainText(),
+    ).trim();
     if (plainText.isNotEmpty) {
       Clipboard.setData(ClipboardData(text: plainText));
       Get.snackbar(
@@ -90,6 +102,31 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
         colorText: AppTheme.textPrimary,
       );
     }
+  }
+
+  void _exportNote() {
+    if (titleController.text.trim().isEmpty) {
+      Get.snackbar('Error', 'Please enter a note title before exporting');
+      return;
+    }
+
+    final descriptionJson = QuillHelper.documentToJson(quillController.document);
+    final noteToExport = widget.note ??
+        NoteModel(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          title: titleController.text.trim(),
+          description: descriptionJson,
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+          categoryId: selectedCategoryId,
+        );
+
+    if (widget.note != null) {
+      noteToExport.title = titleController.text.trim();
+      noteToExport.description = descriptionJson;
+    }
+
+    controller.exportNote(noteToExport);
   }
 
   void _deleteNote() {
@@ -121,6 +158,11 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
       appBar: AppBar(
         title: Text(widget.note == null ? 'Add Note' : 'Edit Note'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.file_download_outlined),
+            onPressed: _exportNote,
+            tooltip: 'Export as README.md',
+          ),
           IconButton(
             icon: const Icon(Icons.copy_rounded),
             onPressed: _copyDescription,
@@ -202,35 +244,50 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
               horizontal: Responsive.spacing4,
               vertical: Responsive.spacing4,
             ),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: QuillSimpleToolbar(
-                controller: quillController,
-                config: const QuillSimpleToolbarConfig(
-                  showFontFamily: false,
-                  showFontSize: true,
-                  showBoldButton: true,
-                  showItalicButton: true,
-                  showUnderLineButton: true,
-                  showStrikeThrough: true,
-                  showInlineCode: false,
-                  showColorButton: true,
-                  showBackgroundColorButton: true,
-                  showClearFormat: true,
-                  showAlignmentButtons: true,
-                  showHeaderStyle: true,
-                  showListBullets: true,
-                  showListNumbers: true,
-                  showListCheck: true,
-                  showCodeBlock: false,
-                  showQuote: true,
-                  showIndent: true,
-                  showLink: true,
-                  showSubscript: false,
-                  showSuperscript: false,
-                  showSearchButton: false,
+            child: Row(
+              children: [
+                IconButton(
+                  icon: Icon(
+                    Icons.add_photo_alternate_outlined,
+                    size: Responsive.iconSize24,
+                    color: AppTheme.accentColor,
+                  ),
+                  onPressed: _insertImages,
+                  tooltip: 'Insert image',
                 ),
-              ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: QuillSimpleToolbar(
+                      controller: quillController,
+                      config: const QuillSimpleToolbarConfig(
+                        showFontFamily: false,
+                        showFontSize: true,
+                        showBoldButton: true,
+                        showItalicButton: true,
+                        showUnderLineButton: true,
+                        showStrikeThrough: true,
+                        showInlineCode: false,
+                        showColorButton: true,
+                        showBackgroundColorButton: true,
+                        showClearFormat: true,
+                        showAlignmentButtons: true,
+                        showHeaderStyle: true,
+                        showListBullets: true,
+                        showListNumbers: true,
+                        showListCheck: true,
+                        showCodeBlock: false,
+                        showQuote: true,
+                        showIndent: true,
+                        showLink: true,
+                        showSubscript: false,
+                        showSuperscript: false,
+                        showSearchButton: false,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           SizedBox(height: Responsive.spacing8),
@@ -246,6 +303,7 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
                 scrollController: editorScrollController,
                 focusNode: editorFocusNode,
                 config: QuillEditorConfig(
+                  embedBuilders: const [NoteImageEmbedBuilder()],
                   placeholder: 'Start writing...',
                   scrollable: true,
                   autoFocus: false,

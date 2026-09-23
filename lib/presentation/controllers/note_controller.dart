@@ -1,7 +1,7 @@
 import 'package:get/get.dart';
 import '../../data/models/note_model.dart';
 import '../../data/services/storage_service.dart';
-
+import '../../data/services/markdown_export_service.dart';
 import '../../core/utils/quill_helper.dart';
 
 class NoteController extends GetxController {
@@ -128,6 +128,24 @@ class NoteController extends GetxController {
     }
 
     loadNotes();
+  }
+
+  Future<void> exportNote(NoteModel note) async {
+    final result = await MarkdownExportService.exportNote(note);
+    if (result.success) {
+      Get.snackbar(
+        'Export Successful',
+        'Saved to ${result.filePath}',
+        snackPosition: SnackPosition.BOTTOM,
+        duration: const Duration(seconds: 4),
+      );
+    } else if (!result.canceled) {
+      Get.snackbar(
+        'Export Failed',
+        result.errorMessage ?? 'Failed to export note',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    }
   }
 
   void updateSearchQuery(String query) {
