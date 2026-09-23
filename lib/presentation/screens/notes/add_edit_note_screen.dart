@@ -82,6 +82,10 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
   }
 
   Future<void> _insertImages() async {
+    // Picking an image is not typing, so let the keyboard go before the
+    // system picker takes over and focus comes back with it.
+    FocusManager.instance.primaryFocus?.unfocus();
+
     final fileNames = await NoteImageService.pickImages();
     for (final fileName in fileNames) {
       QuillImageHelper.insertImage(quillController, fileName);

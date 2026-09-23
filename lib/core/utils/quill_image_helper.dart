@@ -44,6 +44,31 @@ class QuillImageHelper {
       ..formatText(offset, 1, StyleAttribute('width: $percent%;'));
   }
 
+  /// The editor asks for the keyboard on every document change, and consumes
+  /// [QuillController.skipRequestKeyboard] the first time it does. Each edit
+  /// below therefore has to re-arm it, otherwise inserting, moving or removing
+  /// an image pops the keyboard up.
+  static void _edit(
+    QuillController controller,
+    int index,
+    int length,
+    Object? data,
+    TextSelection? selection,
+  ) {
+    controller
+      ..skipRequestKeyboard = true
+      ..replaceText(index, length, data, selection);
+  }
+
+  static void _select(QuillController controller, int offset) {
+    controller
+      ..skipRequestKeyboard = true
+      ..updateSelection(
+        TextSelection.collapsed(offset: offset),
+        ChangeSource.local,
+      );
+  }
+
   /// Inserts [source] as a new image line at the current cursor position.
   static void insertImage(QuillController controller, String source) {
     var index = controller.selection.start;
@@ -53,7 +78,8 @@ class QuillImageHelper {
       index = controller.document.length - 1;
     }
     if (selectionLength > 0) {
-      controller.replaceText(
+      _edit(
+        controller,
         index,
         selectionLength,
         '',
@@ -64,7 +90,7 @@ class QuillImageHelper {
     // Break out of the current line so the image never shares it with text.
     final text = controller.document.toPlainText();
     if (index > 0 && index < text.length && text[index - 1] != '\n') {
-      controller.replaceText(index, 0, '\n', null);
+      _edit(controller, index, 0, '\n', null);
       index += 1;
     }
 
@@ -95,12 +121,7 @@ class QuillImageHelper {
     final source = sourceAt(controller, offset);
     if (source == null) return null;
 
-    controller.replaceText(
-      offset,
-      2,
-      '',
-      TextSelection.collapsed(offset: offset),
-    );
+    _edit(controller, offset, 2, '', TextSelection.collapsed(offset: offset));
 
     final text = controller.document.toPlainText();
     final int target;
@@ -122,14 +143,13 @@ class QuillImageHelper {
     final length =
         _ownsLine(text, offset) && controller.document.length > 2 ? 2 : 1;
 
-    controller
-      ..skipRequestKeyboard = true
-      ..replaceText(
-        offset,
-        length,
-        '',
-        TextSelection.collapsed(offset: offset),
-      );
+    _edit(
+      controller,
+      offset,
+      length,
+      '',
+      TextSelection.collapsed(offset: offset),
+    );
   }
 
   /// The image source stored at [offset], or null when there is no image there.
@@ -149,20 +169,18 @@ class QuillImageHelper {
     int target,
     String source,
   ) {
-    controller.skipRequestKeyboard = true;
-
     // A Quill document always ends with a newline and nothing can be inserted
     // past it, so append an empty line first and put the image on it instead.
     if (target >= controller.document.length) {
       final lastIndex = controller.document.length - 1;
-      controller
-        ..replaceText(lastIndex, 0, '\n', null)
-        ..replaceText(
-          lastIndex + 1,
-          0,
-          BlockEmbed.image(source),
-          TextSelection.collapsed(offset: lastIndex + 2),
-        );
+      _edit(controller, lastIndex, 0, '\n', null);
+      _edit(
+        controller,
+        lastIndex + 1,
+        0,
+        BlockEmbed.image(source),
+        TextSelection.collapsed(offset: lastIndex + 2),
+      );
       return lastIndex + 1;
     }
 
@@ -172,19 +190,17 @@ class QuillImageHelper {
     final text = controller.document.toPlainText();
     final needsLineBreak = text[target] != '\n' || target + 1 >= text.length;
 
-    controller.replaceText(target, 0, BlockEmbed.image(source), null);
+    _edit(controller, target, 0, BlockEmbed.image(source), null);
     if (needsLineBreak) {
-      controller.replaceText(
+      _edit(
+        controller,
         target + 1,
         0,
         '\n',
         TextSelection.collapsed(offset: target + 2),
       );
     } else {
-      controller.updateSelection(
-        TextSelection.collapsed(offset: target + 2),
-        ChangeSource.local,
-      );
+      _select(controller, target + 2);
     }
     return target;
   }

@@ -65,6 +65,9 @@ class MyApp extends StatelessWidget {
       supportedLocales: const [Locale('en', 'US')],
       builder: (context, child) {
         return GestureDetector(
+          // Translucent so a tap on any empty area still reaches this handler
+          // and closes the keyboard, while inputs and buttons keep their taps.
+          behavior: HitTestBehavior.translucent,
           onTap: () {
             FocusManager.instance.primaryFocus?.unfocus();
           },

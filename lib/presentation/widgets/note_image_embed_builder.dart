@@ -53,6 +53,12 @@ class NoteImageEmbedBuilder extends EmbedBuilder {
     final offset = embedContext.node.documentOffset;
     if (offset < 0) return;
 
+    // Keep the keyboard down: swallow the editor's own request for the tap
+    // that opened the sheet, and drop focus before the sheet takes it so
+    // there is nothing to restore when it closes.
+    embedContext.controller.skipRequestKeyboard = true;
+    FocusManager.instance.primaryFocus?.unfocus();
+
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppTheme.secondaryColor,
