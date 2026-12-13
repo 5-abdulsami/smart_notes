@@ -30,9 +30,19 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
   final ScrollController editorScrollController = ScrollController();
   String? selectedCategoryId;
 
+  /// The note being edited. Starts as [AddEditNoteScreen.note] and is set
+  /// after the first save of a new note, so later saves update it.
+  NoteModel? _note;
+  bool _isSaving = false;
+
+  /// Bumped when the editor's content size changes, so the jump buttons
+  /// appear or hide even when nothing scrolled.
+  final ValueNotifier<int> _editorMetricsChanged = ValueNotifier(0);
+
   @override
   void initState() {
     super.initState();
+    _note = widget.note;
     titleController = TextEditingController(text: widget.note?.title ?? '');
 
     final doc = QuillHelper.parseDescription(widget.note?.description);
@@ -56,29 +66,168 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
     quillController.dispose();
     editorFocusNode.dispose();
     editorScrollController.dispose();
+    _editorMetricsChanged.dispose();
     super.dispose();
   }
 
-  void _saveNote() {
+  Future<void> _saveNote() async {
+    if (_isSaving) return;
     if (titleController.text.trim().isEmpty) {
       Get.snackbar('Error', 'Please enter a note title');
       return;
     }
 
-    final descriptionJson = QuillHelper.documentToJson(quillController.document);
+    final descriptionJson = QuillHelper.documentToJson(
+      quillController.document,
+    );
 
-    if (widget.note == null) {
-      controller.addNote(
-        titleController.text.trim(),
-        descriptionJson,
-        categoryId: selectedCategoryId,
-      );
-    } else {
-      widget.note!.title = titleController.text.trim();
-      widget.note!.description = descriptionJson;
-      widget.note!.categoryId = selectedCategoryId;
-      controller.updateNote(widget.note!);
+    _isSaving = true;
+    try {
+      final note = _note;
+      if (note == null) {
+        final created = await controller.addNote(
+          titleController.text.trim(),
+          descriptionJson,
+          categoryId: selectedCategoryId,
+        );
+        if (mounted) setState(() => _note = created);
+      } else {
+        note.title = titleController.text.trim();
+        note.description = descriptionJson;
+        note.categoryId = selectedCategoryId;
+        await controller.updateNote(note);
+      }
+    } finally {
+      _isSaving = false;
     }
+  }
+
+  void _scrollEditorTo({required bool bottom}) {
+    if (!editorScrollController.hasClients) return;
+    final position = editorScrollController.position;
+    editorScrollController.animateTo(
+      bottom ? position.maxScrollExtent : 0,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
+    );
+  }
+
+  Widget _buildScrollButtons() {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        editorScrollController,
+        _editorMetricsChanged,
+      ]),
+      builder: (context, _) {
+        if (!editorScrollController.hasClients ||
+            !editorScrollController.position.hasContentDimensions) {
+          return const SizedBox.shrink();
+        }
+        final position = editorScrollController.position;
+        final canGoUp = position.pixels > 0;
+        final canGoDown = position.pixels < position.maxScrollExtent;
+        if (!canGoUp && !canGoDown) return const SizedBox.shrink();
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (canGoUp)
+              FloatingActionButton.small(
+                heroTag: 'note_scroll_top',
+                onPressed: () => _scrollEditorTo(bottom: false),
+                tooltip: 'Jump to top',
+                child: const Icon(Icons.keyboard_double_arrow_up),
+              ),
+            if (canGoUp && canGoDown) SizedBox(height: Responsive.spacing8),
+            if (canGoDown)
+              FloatingActionButton.small(
+                heroTag: 'note_scroll_bottom',
+                onPressed: () => _scrollEditorTo(bottom: true),
+                tooltip: 'Jump to bottom',
+                child: const Icon(Icons.keyboard_double_arrow_down),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildToolbar() {
+    final divider = SizedBox(
+      height: kDefaultToolbarSize * 1.4,
+      child: const QuillToolbarDivider(Axis.horizontal),
+    );
+
+    return Row(
+      children: [
+        QuillToolbarHistoryButton(controller: quillController, isUndo: true),
+        QuillToolbarHistoryButton(controller: quillController, isUndo: false),
+        divider,
+        QuillToolbarToggleStyleButton(
+          controller: quillController,
+          attribute: Attribute.ol,
+        ),
+        QuillToolbarToggleStyleButton(
+          controller: quillController,
+          attribute: Attribute.ul,
+        ),
+        QuillToolbarToggleCheckListButton(controller: quillController),
+        divider,
+        QuillToolbarFontSizeButton(controller: quillController),
+        QuillToolbarToggleStyleButton(
+          controller: quillController,
+          attribute: Attribute.bold,
+        ),
+        QuillToolbarToggleStyleButton(
+          controller: quillController,
+          attribute: Attribute.italic,
+        ),
+        QuillToolbarToggleStyleButton(
+          controller: quillController,
+          attribute: Attribute.underline,
+        ),
+        QuillToolbarToggleStyleButton(
+          controller: quillController,
+          attribute: Attribute.strikeThrough,
+        ),
+        QuillToolbarColorButton(
+          controller: quillController,
+          isBackground: false,
+        ),
+        QuillToolbarColorButton(
+          controller: quillController,
+          isBackground: true,
+        ),
+        QuillToolbarClearFormatButton(controller: quillController),
+        divider,
+        for (final alignment in const [
+          Attribute.leftAlignment,
+          Attribute.centerAlignment,
+          Attribute.rightAlignment,
+          Attribute.justifyAlignment,
+        ])
+          QuillToolbarToggleStyleButton(
+            controller: quillController,
+            attribute: alignment,
+          ),
+        divider,
+        QuillToolbarSelectHeaderStyleDropdownButton(
+          controller: quillController,
+        ),
+        divider,
+        QuillToolbarToggleStyleButton(
+          controller: quillController,
+          attribute: Attribute.blockQuote,
+        ),
+        QuillToolbarIndentButton(controller: quillController, isIncrease: true),
+        QuillToolbarIndentButton(
+          controller: quillController,
+          isIncrease: false,
+        ),
+        divider,
+        QuillToolbarLinkStyleButton(controller: quillController),
+      ],
+    );
   }
 
   Future<void> _insertImages() async {
@@ -114,8 +263,11 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
       return;
     }
 
-    final descriptionJson = QuillHelper.documentToJson(quillController.document);
-    final noteToExport = widget.note ??
+    final descriptionJson = QuillHelper.documentToJson(
+      quillController.document,
+    );
+    final noteToExport =
+        _note ??
         NoteModel(
           id: DateTime.now().millisecondsSinceEpoch.toString(),
           title: titleController.text.trim(),
@@ -125,7 +277,7 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
           categoryId: selectedCategoryId,
         );
 
-    if (widget.note != null) {
+    if (_note != null) {
       noteToExport.title = titleController.text.trim();
       noteToExport.description = descriptionJson;
     }
@@ -144,7 +296,7 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
           TextButton(
             onPressed: () {
               Get.back();
-              controller.deleteNote(widget.note!.id);
+              controller.deleteNote(_note!.id);
             },
             child: const Text(
               'Delete',
@@ -160,7 +312,7 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.note == null ? 'Add Note' : 'Edit Note'),
+        title: Text(_note == null ? 'Add Note' : 'Edit Note'),
         actions: [
           IconButton(
             icon: const Icon(Icons.file_download_outlined),
@@ -172,7 +324,7 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
             onPressed: _copyDescription,
             tooltip: 'Copy text',
           ),
-          if (widget.note != null)
+          if (_note != null)
             IconButton(
               icon: Icon(Icons.delete, size: Responsive.iconSize24),
               onPressed: _deleteNote,
@@ -180,6 +332,7 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
           IconButton(
             icon: Icon(Icons.check, size: Responsive.iconSize24),
             onPressed: _saveNote,
+            tooltip: 'Save',
           ),
         ],
       ),
@@ -226,10 +379,15 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
                         label: Text(category.name),
                         selected: selectedCategoryId == category.id,
                         onSelected: (selected) {
-                          setState(() => selectedCategoryId =
-                              selected ? category.id : null);
+                          setState(
+                            () => selectedCategoryId = selected
+                                ? category.id
+                                : null,
+                          );
                         },
-                        selectedColor: AppTheme.accentColor.withValues(alpha: 0.3),
+                        selectedColor: AppTheme.accentColor.withValues(
+                          alpha: 0.3,
+                        ),
                         checkmarkColor: AppTheme.accentColor,
                       ),
                     );
@@ -262,33 +420,7 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
                 Expanded(
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
-                    child: QuillSimpleToolbar(
-                      controller: quillController,
-                      config: const QuillSimpleToolbarConfig(
-                        showFontFamily: false,
-                        showFontSize: true,
-                        showBoldButton: true,
-                        showItalicButton: true,
-                        showUnderLineButton: true,
-                        showStrikeThrough: true,
-                        showInlineCode: false,
-                        showColorButton: true,
-                        showBackgroundColorButton: true,
-                        showClearFormat: true,
-                        showAlignmentButtons: true,
-                        showHeaderStyle: true,
-                        showListBullets: true,
-                        showListNumbers: true,
-                        showListCheck: true,
-                        showCodeBlock: false,
-                        showQuote: true,
-                        showIndent: true,
-                        showLink: true,
-                        showSubscript: false,
-                        showSuperscript: false,
-                        showSearchButton: false,
-                      ),
-                    ),
+                    child: _buildToolbar(),
                   ),
                 ),
               ],
@@ -296,38 +428,57 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
           ),
           SizedBox(height: Responsive.spacing8),
           Expanded(
-            child: Container(
-              color: AppTheme.primaryColor,
-              padding: EdgeInsets.symmetric(
-                horizontal: Responsive.spacing16,
-                vertical: Responsive.spacing8,
-              ),
-              child: QuillEditor(
-                controller: quillController,
-                scrollController: editorScrollController,
-                focusNode: editorFocusNode,
-                config: QuillEditorConfig(
-                  embedBuilders: const [NoteImageEmbedBuilder()],
-                  placeholder: 'Start writing...',
-                  scrollable: true,
-                  autoFocus: false,
-                  expands: true,
-                  padding: EdgeInsets.zero,
-                  customStyles: DefaultStyles(
-                    paragraph: DefaultTextBlockStyle(
-                      TextStyle(
-                        fontSize: Responsive.fontSize16,
-                        color: AppTheme.textPrimary,
-                        height: 1.5,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: NotificationListener<ScrollMetricsNotification>(
+                    onNotification: (notification) {
+                      if (notification.depth == 0) {
+                        _editorMetricsChanged.value++;
+                      }
+                      return false;
+                    },
+                    child: Container(
+                      color: AppTheme.primaryColor,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: Responsive.spacing16,
+                        vertical: Responsive.spacing8,
                       ),
-                      const HorizontalSpacing(0, 0),
-                      const VerticalSpacing(0, 0),
-                      const VerticalSpacing(0, 0),
-                      null,
+                      child: QuillEditor(
+                        controller: quillController,
+                        scrollController: editorScrollController,
+                        focusNode: editorFocusNode,
+                        config: QuillEditorConfig(
+                          embedBuilders: const [NoteImageEmbedBuilder()],
+                          placeholder: 'Start writing...',
+                          scrollable: true,
+                          autoFocus: false,
+                          expands: true,
+                          padding: EdgeInsets.zero,
+                          customStyles: DefaultStyles(
+                            paragraph: DefaultTextBlockStyle(
+                              TextStyle(
+                                fontSize: Responsive.fontSize16,
+                                color: AppTheme.textPrimary,
+                                height: 1.5,
+                              ),
+                              const HorizontalSpacing(0, 0),
+                              const VerticalSpacing(0, 0),
+                              const VerticalSpacing(0, 0),
+                              null,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
+                Positioned(
+                  right: Responsive.spacing16,
+                  bottom: Responsive.spacing16,
+                  child: _buildScrollButtons(),
+                ),
+              ],
             ),
           ),
         ],

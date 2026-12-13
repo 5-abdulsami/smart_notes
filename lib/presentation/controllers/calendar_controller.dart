@@ -11,6 +11,7 @@ class CalendarController extends GetxController {
   final Rx<DateTime> focusedDay = DateTime.now().obs;
   final Rx<DateTime> selectedDay = DateTime.now().obs;
   final RxList<CalendarEventModel> events = <CalendarEventModel>[].obs;
+  final RxString searchQuery = ''.obs;
 
   @override
   void onInit() {
@@ -26,6 +27,30 @@ class CalendarController extends GetxController {
     return events.where((event) {
       return isSameDay(event.date, day);
     }).toList();
+  }
+
+  /// Events whose title, location or time contains [searchQuery], newest
+  /// date first.
+  List<CalendarEventModel> get searchResults {
+    final query = searchQuery.value.trim().toLowerCase();
+    if (query.isEmpty) return [];
+    final results = events.where((event) {
+      return event.title.toLowerCase().contains(query) ||
+          (event.location?.toLowerCase().contains(query) ?? false) ||
+          (event.time?.toLowerCase().contains(query) ?? false);
+    }).toList();
+    results.sort((a, b) => b.date.compareTo(a.date));
+    return results;
+  }
+
+  void updateSearchQuery(String query) {
+    searchQuery.value = query;
+  }
+
+  /// Shows [event]'s day in the calendar.
+  void goToEvent(CalendarEventModel event) {
+    selectedDay.value = event.date;
+    focusedDay.value = event.date;
   }
 
   Future<void> addEvent({

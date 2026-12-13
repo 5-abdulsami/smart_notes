@@ -43,19 +43,21 @@ class NoteController extends GetxController {
     if (searchQuery.isNotEmpty) {
       filtered = filtered.where((note) {
         final plainTextDescription = QuillHelper.toPlainText(note.description);
-        return note.title
-                .toLowerCase()
-                .contains(searchQuery.value.toLowerCase()) ||
-            plainTextDescription
-                .toLowerCase()
-                .contains(searchQuery.value.toLowerCase());
+        return note.title.toLowerCase().contains(
+              searchQuery.value.toLowerCase(),
+            ) ||
+            plainTextDescription.toLowerCase().contains(
+              searchQuery.value.toLowerCase(),
+            );
       }).toList();
     }
 
     return filtered;
   }
 
-  Future<void> addNote(
+  /// Saves a new note and returns it. The editor stays open, so later saves
+  /// of the same note go through [updateNote].
+  Future<NoteModel> addNote(
     String title,
     String description, {
     double fontSize = 16.0,
@@ -84,16 +86,25 @@ class NoteController extends GetxController {
 
     await _storage.addNote(note);
     loadNotes();
-    Get.back();
-    Get.snackbar('Success', 'Note added successfully');
+    _showSavedSnackbar();
+    return note;
   }
 
   Future<void> updateNote(NoteModel note) async {
     note.updatedAt = DateTime.now();
     await _storage.updateNote(note);
     loadNotes();
-    Get.back();
-    Get.snackbar('Success', 'Note updated successfully');
+    _showSavedSnackbar();
+  }
+
+  void _showSavedSnackbar() {
+    Get.closeAllSnackbars();
+    Get.snackbar(
+      'Saved',
+      'Note saved',
+      snackPosition: SnackPosition.BOTTOM,
+      duration: const Duration(seconds: 1),
+    );
   }
 
   void setCategory(String categoryId) {

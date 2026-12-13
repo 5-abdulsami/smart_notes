@@ -4,6 +4,7 @@ import '../tasks/tasks_screen.dart';
 import '../notes/notes_screen.dart';
 import '../calendar/calendar_screen.dart';
 import '../settings/settings_screen.dart';
+import '../tools/tools_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -20,6 +21,7 @@ class _HomeScreenState extends State<HomeScreen> {
     TasksScreen(),
     NotesScreen(),
     CalendarScreen(),
+    ToolsScreen(),
   ];
 
   void _onNavBarTap(int index) {
@@ -59,6 +61,10 @@ class _HomeScreenState extends State<HomeScreen> {
           BottomNavigationBarItem(
             icon: Icon(Icons.calendar_today_outlined),
             label: 'Calendar',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.handyman_outlined),
+            label: 'Tools',
           ),
         ],
       ),
